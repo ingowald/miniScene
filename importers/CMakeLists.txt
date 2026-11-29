@@ -83,3 +83,30 @@ endif()
 
 
 
+# ==================================================================
+# imports VTK XML polydata (.vtp) files; only built if VTK is found
+# ==================================================================
+find_package(VTK COMPONENTS
+  CommonCore
+  CommonDataModel
+  IOXML
+  QUIET)
+if (NOT VTK_FOUND)
+  message("#mini: skipping vtk reader: ${VTK_NOT_FOUND_MESSAGE}")
+else()
+  message(STATUS "#mini: building vtp importer (VTK ${VTK_VERSION})")
+  add_library(miniScene_import_vtp STATIC
+    importVTP.cpp)
+  target_link_libraries(miniScene_import_vtp PUBLIC miniScene PRIVATE ${VTK_LIBRARIES})
+  vtk_module_autoinit(
+    TARGETS miniScene_import_vtp
+    MODULES ${VTK_LIBRARIES}
+  )
+
+  add_executable(vtp2mini
+    vtp2mini.cpp
+    )
+  target_link_libraries(vtp2mini
+    miniScene_import_vtp
+    )
+endif()
