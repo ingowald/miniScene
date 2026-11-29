@@ -149,6 +149,141 @@ namespace mini {
     return texture;
   }
   
+  inline vec3f toVec3f(const tinyobj::real_t v[3])
+  { return vec3f(float(v[0]),float(v[1]),float(v[2])); }
+
+  inline float maxComponent(const vec3f &v)
+  { return std::max(v.x,std::max(v.y,v.z)); }
+
+  /*! converts a blinn-phong specular exponent (mtl 'Ns') to a
+      perceptual (ie, "sqrt(alpha)") roughness in [0,1], using the
+      usual n = 2/alpha^2-2 equivalence */
+  inline float roughnessFromShininess(float Ns)
+  {
+    Ns = std::max(0.f,Ns);
+    return std::min(1.f,powf(2.f/(Ns+2.f),.25f));
+  }
+
+  /*! creates an ANARI ('physicallyBased') material from the given
+      obj/mtl material. If the mtl file uses the PBR extension
+      (Pr/Pm/Ps/Pc/Pcr, map_Pr/map_Pm/norm) those values get used
+      directly; otherwise we derive the PBR parameters from the
+      classic phong-style values (Kd/Ks/Ns/d/Tf/illum) */
+  ANARIMaterial::SP createMaterial(const tinyobj::material_t &objMat,
+                                   std::map<std::string,Texture::SP> &knownTextures,
+                                   const std::string &modelDir)
+  {
+    ANARIMaterial::SP mat = ANARIMaterial::create();
+    auto tex = [&](const std::string &name)
+    { return loadTexture(knownTextures,name,modelDir); };
+
+    const vec3f Kd = toVec3f(objMat.diffuse);
+    const vec3f Ks = toVec3f(objMat.specular);
+    const vec3f Tf = toVec3f(objMat.transmittance);
+    const float maxKs = maxComponent(Ks);
+    const float maxTf = maxComponent(Tf);
+
+    const bool isPBR
+      =  objMat.roughness > 0.f
+      || objMat.metallic > 0.f
+      || objMat.sheen > 0.f
+      || objMat.clearcoat_thickness > 0.f
+      || objMat.clearcoat_roughness > 0.f
+      || !objMat.roughness_texname.empty()
+      || !objMat.metallic_texname.empty()
+      || !objMat.sheen_texname.empty();
+
+    // illum 4,6,7,9 are the 'glass' illumination models; otherwise a
+    // non-zero Tf with d<1 indicates transmission
+    const int  illum   = objMat.illum;
+    const bool isGlass
+      =  illum == 4 || illum == 6 || illum == 7 || illum == 9
+      || (maxTf > 0.f && objMat.dissolve < 1.f);
+
+    mat->baseColor         = Kd;
+    mat->baseColor_texture = tex(objMat.diffuse_texname);
+    // miniScene's defaults for these differ from ANARI's (1,1,1)
+    mat->specular          = 1.f;
+    mat->specularColor     = vec3f(1.f);
+
+    // ------------------------------------------------------------------
+    // metal / roughness / specular
+    // ------------------------------------------------------------------
+    if (isGlass) {
+      // glass in phong-style mtls usually has Kd=0; the 'color' of
+      // glass is its transmission filter, so use that as base color
+      // (which is what tints transmission in the ANARI model)
+      mat->metallic  = isPBR ? float(objMat.metallic) : 0.f;
+      mat->roughness = isPBR ? float(objMat.roughness) : 0.f;
+      mat->roughness_texture = tex(objMat.roughness_texname);
+      if (maxComponent(Kd) < 1e-3f && !mat->baseColor_texture)
+        mat->baseColor = maxTf > 0.f ? Tf*(1.f/maxTf) : vec3f(1.f);
+    } else if (isPBR) {
+      mat->metallic          = float(objMat.metallic);
+      mat->metallic_texture  = tex(objMat.metallic_texname);
+      mat->roughness         = float(objMat.roughness);
+      mat->roughness_texture = tex(objMat.roughness_texname);
+    } else {
+      mat->roughness = roughnessFromShininess(float(objMat.shininess));
+      if (maxComponent(Kd) < 1e-3f && maxKs > 0.f
+          && mat->baseColor_texture == nullptr) {
+        // no diffuse, only specular: that's how phong-style mtl
+        // files usually describe metals (and mirrors)
+        mat->metallic  = 1.f;
+        mat->baseColor = Ks;
+        mat->baseColor_texture = tex(objMat.specular_texname);
+      } else {
+        // dielectric; Ks controls strength and tint of the specular
+        // layer
+        mat->metallic      = 0.f;
+        mat->specular      = std::min(1.f,maxKs);
+        mat->specularColor = maxKs > 0.f ? Ks*(1.f/maxKs) : vec3f(1.f);
+        mat->specular_texture = tex(objMat.specular_texname);
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // other PBR layers
+    // ------------------------------------------------------------------
+    mat->clearcoat          = float(objMat.clearcoat_thickness);
+    mat->clearcoatRoughness = float(objMat.clearcoat_roughness);
+    mat->sheenColor         = vec3f(float(objMat.sheen));
+    mat->sheenColor_texture = tex(objMat.sheen_texname);
+    mat->normal_texture     = tex(objMat.normal_texname);
+
+    // ------------------------------------------------------------------
+    // emission
+    // ------------------------------------------------------------------
+    mat->emissive         = toVec3f(objMat.emission);
+    mat->emissive_texture = tex(objMat.emissive_texname);
+    if (mat->emissive_texture && maxComponent(mat->emissive) == 0.f)
+      mat->emissive = vec3f(1.f);
+
+    // ------------------------------------------------------------------
+    // transmission and refraction
+    // ------------------------------------------------------------------
+    // tinyobj's default for 'Ni' is 1.0, which is never what we want
+    mat->ior = objMat.ior > 1.f ? float(objMat.ior) : 1.5f;
+    if (isGlass) {
+      mat->transmission = (maxTf > 0.f) ? std::min(1.f,maxTf) : 1.f;
+      mat->opacity   = 1.f;
+      mat->alphaMode = ANARIMaterial::AM_OPAQUE;
+    } else {
+      // ------------------------------------------------------------------
+      // plain (non-refractive) transparency / cut-outs
+      // ------------------------------------------------------------------
+      mat->opacity         = float(objMat.dissolve);
+      mat->opacity_texture = tex(objMat.alpha_texname);
+      if (mat->opacity_texture)
+        mat->alphaMode = ANARIMaterial::AM_MASK;
+      else if (mat->opacity < 1.f)
+        mat->alphaMode = ANARIMaterial::AM_BLEND;
+      else
+        mat->alphaMode = ANARIMaterial::AM_OPAQUE;
+    }
+    return mat;
+  }
+
   Scene::SP loadOBJ(const std::string &objFile)
   {
     Scene::SP scene = std::make_shared<Scene>();
@@ -224,41 +359,31 @@ namespace mini {
                 << "WARNING: NO MATERIALS (could not find/parse mtl file!?)"
                 << MINI_TERMINAL_DEFAULT << std::endl;
 
-    DisneyMaterial::SP dummyMaterial = std::make_shared<DisneyMaterial>();
-    dummyMaterial->baseColor = randomColor(size_t(dummyMaterial.get()));
+    std::map<std::string,Texture::SP> knownTextures;
 
-    std::vector<DisneyMaterial::SP> baseMaterials;
-    tinyobj::material_t *objDefaultMaterial = 0;
+    ANARIMaterial::SP dummyMaterial = ANARIMaterial::create();
+    dummyMaterial->baseColor = randomColor(size_t(dummyMaterial.get()));
+    dummyMaterial->metallic  = 0.f;
+    dummyMaterial->roughness = .5f;
+    dummyMaterial->alphaMode = ANARIMaterial::AM_OPAQUE;
+
+    std::vector<ANARIMaterial::SP> objMaterials;
     for (auto &objMat : materials) {
-      DisneyMaterial::SP baseMaterial = std::make_shared<DisneyMaterial>();
-      baseMaterial->baseColor =
-        { float(objMat.diffuse[0]),
-          float(objMat.diffuse[1]),
-          float(objMat.diffuse[2]) };
-      baseMaterial->emission =
-        { float(objMat.emission[0]),
-          float(objMat.emission[1]),
-          float(objMat.emission[2]) };
-      baseMaterial->ior = objMat.ior;
-      baseMaterials.push_back(baseMaterial);
+      ANARIMaterial::SP material = createMaterial(objMat,knownTextures,modelDir);
+      objMaterials.push_back(material);
 
       if (objMat.name == "default")  {
         std::cout << "found material with name 'default' - will be using"
                   << " that for any material that cannot be otherwise resolved..."
                   << std::endl;
-        objDefaultMaterial = &objMat;
-        dummyMaterial = baseMaterial;
+        dummyMaterial = material;
       }
     }
 
-    std::map<std::pair<Material::SP,Texture::SP>,Material::SP>
-      texturedMaterials;
-      
     std::cout << "Done loading obj file - found "
               << shapes.size() << " shapes with "
               << materials.size() << " materials" << std::endl;
-      
-    std::map<std::string,Texture::SP> knownTextures;
+
     for (int shapeID=0;shapeID<(int)shapes.size();shapeID++) {
       tinyobj::shape_t &shape = shapes[shapeID];
 
@@ -286,30 +411,10 @@ namespace mini {
                     addVertex(mesh, attributes, idx2, knownVertices));
           mesh->indices.push_back(idx);
         }
-        Texture::SP diffuseTexture = {};
-        DisneyMaterial::SP baseMaterial  = {};
-        if (materialID >= 0 && materialID < materials.size()) {
-          baseMaterial = baseMaterials[materialID];
-          diffuseTexture = loadTexture(knownTextures,
-                                       materials[materialID].diffuse_texname,
-                                       modelDir);
-        } else if (objDefaultMaterial) {
-          diffuseTexture = loadTexture(knownTextures,
-                                       objDefaultMaterial->diffuse_texname,
-                                       modelDir);
-          baseMaterial = dummyMaterial;
-        } else {
-          baseMaterial = dummyMaterial;
-        }
-        std::pair<Material::SP,Texture::SP> tuple = { baseMaterial,diffuseTexture };
-        if (texturedMaterials.find(tuple) == texturedMaterials.end()) {
-          DisneyMaterial::SP textured = std::make_shared<DisneyMaterial>();
-          *textured = *baseMaterial;
-          textured->colorTexture = diffuseTexture;
-          mesh->material = textured;
-          texturedMaterials[tuple] = textured;
-        } else
-          mesh->material = texturedMaterials[tuple];
+        if (materialID >= 0 && materialID < (int)objMaterials.size())
+          mesh->material = objMaterials[materialID];
+        else
+          mesh->material = dummyMaterial;
           
         if (mesh->vertices.empty())
           /* ignore this mesh */;
