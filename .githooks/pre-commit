@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Auto-formats the C/C++ lines you are about to commit, using the
+# repo's .clang-format (emacs-c++-mode-like style).
+#
+# Only lines touched by the commit are reformatted (git-clang-format),
+# so committing never produces whole-file reformatting noise.
+#
+# Enable once per clone:   git config core.hooksPath .githooks
+# Skip for one commit:     git commit --no-verify
+# Needs clang-format + git-clang-format in PATH
+#   (e.g. `apt install clang-format`, `brew install clang-format`,
+#    or `pip install clang-format`); if missing, the hook just warns.
+
+set -u
+
+if ! git clang-format -h >/dev/null 2>&1; then
+  echo "pre-commit: git-clang-format not found, skipping auto-format" >&2
+  exit 0
+fi
+
+exts='c,cc,cpp,cxx,cu,h,hh,hpp,hxx,cuh,inl'
+# third-party code we never reformat
+exclude='(^|/)(stb_image/|submodules/|tiny_obj_loader\.h$|happly\.h$)'
+
+against=HEAD
+git rev-parse --verify -q HEAD >/dev/null || against=$(git hash-object -t tree /dev/null)
+
+files=()
+while IFS= read -r f; do
+  case "$f" in
+    *.c|*.cc|*.cpp|*.cxx|*.cu|*.h|*.hh|*.hpp|*.hxx|*.cuh|*.inl) ;;
+    *) continue ;;
+  esac
+  [[ "$f" =~ $exclude ]] && continue
+  if ! git diff --quiet -- "$f"; then
+    # partially staged: formatting + re-adding would sweep unstaged
+    # edits into the commit, so leave this file alone
+    echo "pre-commit: '$f' has unstaged changes, not auto-formatting it" >&2
+    continue
+  fi
+  files+=("$f")
+done < <(git diff --cached --name-only --diff-filter=ACMR "$against")
+
+[ ${#files[@]} -eq 0 ] && exit 0
+
+git clang-format --quiet --extensions "$exts" "$against" -- "${files[@]}" >/dev/null
+git add -- "${files[@]}"
+exit 0

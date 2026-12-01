@@ -1,0 +1,67 @@
+# Approximates the emacs c++-mode style used throughout miniScene:
+# 2-space indent, indented namespace bodies, function braces on their
+# own line, control-statement braces on the same line, continuation
+# lines aligned to the open paren, binary operators starting the
+# continuation line, pointers/refs bound to the name.
+#
+# Note: unlike emacs, clang-format always puts spaces around binary
+# operators and after commas; the git hook therefore only reformats
+# lines you actually change (via git-clang-format), never whole files.
+Language: Cpp
+BasedOnStyle: LLVM
+Standard: c++17
+ColumnLimit: 0   # like emacs: never re-wrap lines, keep existing breaks
+IndentWidth: 2
+TabWidth: 8
+UseTab: Never
+ContinuationIndentWidth: 4
+NamespaceIndentation: All
+FixNamespaceComments: false
+AccessModifierOffset: -2
+IndentCaseLabels: true
+IndentPPDirectives: None
+BreakBeforeBraces: Custom
+BraceWrapping:
+  AfterFunction: true
+  AfterClass: false
+  AfterStruct: false
+  AfterUnion: false
+  AfterEnum: false
+  AfterNamespace: false
+  AfterControlStatement: Never
+  AfterCaseLabel: false
+  BeforeElse: false
+  BeforeCatch: false
+  BeforeLambdaBody: false
+  BeforeWhile: false
+  SplitEmptyFunction: false
+  SplitEmptyRecord: false
+  SplitEmptyNamespace: false
+BreakBeforeBinaryOperators: NonAssignment
+AlignAfterOpenBracket: Align
+AlignOperands: DontAlign
+AlignConsecutiveAssignments: None
+AlignConsecutiveDeclarations: None
+AlignTrailingComments: true
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortIfStatementsOnASingleLine: WithoutElse
+AllowShortLoopsOnASingleLine: true
+AllowShortBlocksOnASingleLine: Empty
+AllowShortLambdasOnASingleLine: All
+AllowShortEnumsOnASingleLine: false
+AlwaysBreakTemplateDeclarations: Yes
+PenaltyReturnTypeOnItsOwnLine: 1000
+BinPackArguments: true
+BinPackParameters: true
+PointerAlignment: Right
+ReferenceAlignment: Right
+SpaceAfterTemplateKeyword: false
+SpaceBeforeParens: ControlStatements
+SpaceAfterCStyleCast: false
+Cpp11BracedListStyle: false
+SortIncludes: Never
+IncludeBlocks: Preserve
+ReflowComments: false
+MaxEmptyLinesToKeep: 3
+KeepEmptyLinesAtTheStartOfBlocks: true
+InsertNewlineAtEOF: true

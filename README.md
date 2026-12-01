@@ -311,3 +311,16 @@ num *actual* vertices	:   255.04M	(255035497)
 
 
 
+
+# Code Formatting
+
+`.clang-format` approximates emacs c++-mode (2-space indent, indented
+namespaces, function braces on their own line, no line re-wrapping).
+To have C/C++ changes auto-formatted on every commit (only the lines
+you touch get reformatted), enable the repo's hooks once per clone:
+
+    git config core.hooksPath .githooks
+
+This needs `clang-format` / `git-clang-format` in your `PATH`
+(`apt install clang-format`, `brew install clang-format`, or
+`pip install clang-format`). Use `git commit --no-verify` to skip it.
