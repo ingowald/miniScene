@@ -6,8 +6,10 @@ on:
       - "**"
       - "!.github/**"
       - ".github/workflows/Ubuntu.yml"
-      - "!scripts/"
+      - "!scripts/**"
       - "!*.md"
+  pull_request:
+  workflow_dispatch:
 jobs:
   build:
     runs-on: ${{ matrix.os }}
@@ -17,63 +19,44 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04
-            cuda: "13.0.2"
-            gcc: 13
+            cc: gcc-13
+            cxx: g++-13
             config: Release
           - os: ubuntu-24.04
-            cuda: "13.0.2"
-            gcc: 13
+            cc: gcc-13
+            cxx: g++-13
             config: Debug
           - os: ubuntu-24.04
-            cuda: "12.6.0"
-            gcc: 13
+            cc: clang
+            cxx: clang++
             config: Release
-          - os: ubuntu-24.04
-            cuda: "12.6.0"
-            gcc: 13
-            config: Debug
           - os: ubuntu-22.04
-            cuda: "12.0.0"
-            gcc: 11
+            cc: gcc-11
+            cxx: g++-11
             config: Release
     env:
       build_dir: "build"
-      config: "Release"
 
     steps:
-    - uses: actions/checkout@v3
+    - uses: actions/checkout@v4
 
-    # Specify the correct host compilers
-    - name: Install/Select gcc and g++ 
+    - name: Select host compiler
       run: |
-        sudo apt-get install -y gcc-${{ matrix.gcc }} g++-${{ matrix.gcc }}
-        echo "CC=/usr/bin/gcc-${{ matrix.gcc }}" >> $GITHUB_ENV
-        echo "CXX=/usr/bin/g++-${{ matrix.gcc }}" >> $GITHUB_ENV
+        echo "CC=${{ matrix.cc }}" >> $GITHUB_ENV
+        echo "CXX=${{ matrix.cxx }}" >> $GITHUB_ENV
 
     - name: Configure cmake
       id: configure
-      run: cmake . -B ${{ env.build_dir }} -DCMAKE_BUILD_TYPE=${{ env.config }}
+      run: cmake . -B ${{ env.build_dir }} -DCMAKE_BUILD_TYPE=${{ matrix.config }}
 
     - name: Configure Error Processing
       if: ${{ failure() && steps.configure.outcome == 'failure' }}
       run: |
-          if [[ -d "${{ env.build_dir }}" ]]; then
-            pushd "${{ env.build_dir }}"
-            if [[ -f "CMakeFiles/CMakeOutput.log" ]]; then
-              echo "---- CMakeFiles/CMakeOutput.log"
-              cat CMakeFiles/CMakeOutput.log
-              echo "----"
+          for f in CMakeFiles/CMakeOutput.log CMakeFiles/CMakeError.log CMakeFiles/CMakeConfigureLog.yaml; do
+            if [[ -f "${{ env.build_dir }}/$f" ]]; then
+              echo "---- $f"; cat "${{ env.build_dir }}/$f"; echo "----"
             fi
-            if [[ -f "CMakeFiles/CMakeError.log" ]]; then
-              echo "---- CMakeFiles/CMakeError.log"
-              cat CMakeFiles/CMakeError.log
-              echo "----"
-            fi
-          fi
+          done
 
-
-
-    - name: Build everything else
-      working-directory: ${{ env.build_dir }}
-      run: cmake --build . --target all --verbose -j `nproc`
-
+    - name: Build
+      run: cmake --build ${{ env.build_dir }} --verbose --parallel `nproc`

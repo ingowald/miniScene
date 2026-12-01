@@ -1,0 +1,46 @@
+# macOS builds (Apple clang, arm64).
+name: macOS
+on:
+  push:
+    paths:
+      - "**"
+      - "!.github/**"
+      - ".github/workflows/macOS.yml"
+      - "!scripts/**"
+      - "!*.md"
+  pull_request:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            config: Release
+          - os: macos-15
+            config: Debug
+          - os: macos-14
+            config: Release
+    env:
+      build_dir: "build"
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Configure cmake
+      id: configure
+      run: cmake . -B ${{ env.build_dir }} -DCMAKE_BUILD_TYPE=${{ matrix.config }}
+
+    - name: Configure Error Processing
+      if: ${{ failure() && steps.configure.outcome == 'failure' }}
+      run: |
+          for f in CMakeFiles/CMakeOutput.log CMakeFiles/CMakeError.log CMakeFiles/CMakeConfigureLog.yaml; do
+            if [[ -f "${{ env.build_dir }}/$f" ]]; then
+              echo "---- $f"; cat "${{ env.build_dir }}/$f"; echo "----"
+            fi
+          done
+
+    - name: Build
+      run: cmake --build ${{ env.build_dir }} --verbose --parallel `sysctl -n hw.ncpu`

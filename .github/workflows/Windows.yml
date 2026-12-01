@@ -6,59 +6,52 @@ on:
       - "**"
       - "!.github/**"
       - ".github/workflows/Windows.yml"
-      - "!scripts"
+      - "!scripts/**"
       - "!*.md"
+  pull_request:
+  workflow_dispatch:
 jobs:
   build:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
-      # explicit include-based build matrix, of known valid options
+      # explicit include-based build matrix, of known valid options.
+      # (windows-2019 images are retired; jobs targeting them just sit
+      # queued until they get cancelled.)
       matrix:
         include:
-          # Windows-2022 & VS 2022 supports 12.4+
           - os: windows-2022
-            visual_studio: "Visual Studio 17 2022"
-          # Windows-2019 & VS 2019 supports 10.1+
-          - os: windows-2019
-            visual_studio: "Visual Studio 16 2019"
-          - os: windows-2019
-            visual_studio: "Visual Studio 16 2019"
+            config: Release
+          - os: windows-2022
+            config: Debug
+          - os: windows-2025
+            config: Release
 
     env:
       build_dir: "build"
-      config: "Release"
 
     steps:
-    - uses: actions/checkout@v3
+    - uses: actions/checkout@v4
 
     - name: cmake version
       shell: bash
       run: cmake --version
 
+    # use the runner's default (newest installed) Visual Studio generator
     - name: Configure CMake
       id: configure
       shell: bash
-      run: cmake . -B ${{ env.build_dir }} -G "${{ matrix.visual_studio }}" -A x64 
+      run: cmake . -B ${{ env.build_dir }} -A x64
 
     - name: Configure Error Processing
-      if: ${{ (failure() && steps.configure.outcome == 'failure') || success() }}
+      if: ${{ failure() && steps.configure.outcome == 'failure' }}
       shell: bash
       run: |
-          if [[ -d "${{ env.build_dir }}" ]]; then
-            pushd "${{ env.build_dir }}"
-            if [[ -f "CMakeFiles/CMakeOutput.log" ]]; then
-              echo "---- CMakeFiles/CMakeOutput.log"
-              cat CMakeFiles/CMakeOutput.log
-              echo "----"
+          for f in CMakeFiles/CMakeOutput.log CMakeFiles/CMakeError.log CMakeFiles/CMakeConfigureLog.yaml; do
+            if [[ -f "${{ env.build_dir }}/$f" ]]; then
+              echo "---- $f"; cat "${{ env.build_dir }}/$f"; echo "----"
             fi
-            if [[ -f "CMakeFiles/CMakeError.log" ]]; then
-              echo "---- CMakeFiles/CMakeError.log"
-              cat CMakeFiles/CMakeError.log
-              echo "----"
-            fi
-          fi
+          done
 
     - name: Build
-      working-directory: ${{ env.build_dir }}
-      run: cmake --build . --config ${{ env.config }} --target ALL_BUILD --verbose
+      run: cmake --build ${{ env.build_dir }} --config ${{ matrix.config }} --verbose --parallel
