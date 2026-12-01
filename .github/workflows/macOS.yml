@@ -17,10 +17,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15
-            config: Release
-          - os: macos-15
-            config: Debug
+          # macOS arm64 runners are capacity-limited (jobs often get
+          # cancelled before starting), so keep this to a single job
           - os: macos-latest
             config: Release
     env:
