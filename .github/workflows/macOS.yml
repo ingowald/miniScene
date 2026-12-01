@@ -21,7 +21,7 @@ jobs:
             config: Release
           - os: macos-15
             config: Debug
-          - os: macos-14
+          - os: macos-latest
             config: Release
     env:
       build_dir: "build"
