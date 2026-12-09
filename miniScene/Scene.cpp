@@ -21,9 +21,10 @@
 
 namespace mini {
 
-  enum { FORMAT_VERSION = 12 };
+  enum { FORMAT_VERSION = 13 };
   /* VERSION HISTORY
      12: embree-style materials, with virtual material read/write
+     13: per-mesh uint64_t userGeomData (written after the mesh's material ID)
   */
   
 
@@ -654,6 +655,7 @@ namespace mini {
         int matID = serialized.getID(mesh->material);
         assert(matID >= 0);
         io::writeElement(out,matID);
+        io::writeElement(out,mesh->userGeomData);
       }
     }
 
@@ -774,6 +776,7 @@ namespace mini {
         int matID = serialized.getID(mesh->material);
         assert(matID >= 0);
         io::writeElement(out,matID);
+        io::writeElement(out,mesh->userGeomData);
       }
     }
 
@@ -982,7 +985,7 @@ namespace mini {
     Scene::SP scene = std::make_shared<Scene>();
 
     size_t magic = io::readElement<size_t>(in);
-    int format_version = 12;
+    int format_version = FORMAT_VERSION;
     auto expected_magic
       = USE_SP_VERSION
       ? expected_magic_sp
@@ -990,6 +993,9 @@ namespace mini {
     if (magic == expected_magic) {
       // all good, this is our format we'd also write
     } else if (magic == expected_magic-1) {
+      // version 12 - no per-mesh userGeomData yet (reads as 0)
+      format_version = 12;
+    } else if (magic == expected_magic-2) {
       // version 11 - old mini::Material handling - we should still be able to read this.
       format_version = 11;
     } else
@@ -1105,6 +1111,8 @@ namespace mini {
         assert(matID >= 0);
         assert(matID < materials.size());
         mesh->material = materials[matID];
+        if (format_version >= 13)
+          io::readElement(in,mesh->userGeomData);
         object->meshes.push_back(mesh);
       }
       objects.push_back(object);
@@ -1140,10 +1148,8 @@ namespace mini {
     // ------------------------------------------------------------------
 
     size_t magicAtEnd = io::readElement<size_t>(in);
-    if (magicAtEnd != expected_magic
-        &&
-        magicAtEnd != (expected_magic-1)
-        )
+    // end-of-file marker must be the same magic the file started with
+    if (magicAtEnd != magic)
       throw std::runtime_error("incomplete or incompatible miniScene/.mini file - cannot load");
       
     return scene;

@@ -625,6 +625,12 @@ namespace mini {
 
     /*! the material to be applied to this mesh */
     Material::SP       material;
+
+    /*! arbitrary 64-bit value the application can attach to this mesh
+        (eg, to pass on as a ray tracer's geometry user data); not
+        interpreted by miniScene. Stored in files since format version
+        13; meshes read from older files get 0 */
+    uint64_t           userGeomData = 0;
   };
 
   /*! an object is a collection of one or more meshes. note it is
