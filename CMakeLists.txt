@@ -75,6 +75,10 @@ add_subdirectory(importers)
 # ------------------------------------------------------------------
 add_subdirectory(tools)
 
-
-
-
+# ------------------------------------------------------------------
+# python bindings (uses pybind11, from 3rdParty/)
+# ------------------------------------------------------------------
+option(MINI_BUILD_PYTHON "Build Python bindings?" OFF)
+if (MINI_BUILD_PYTHON)
+  add_subdirectory(python)
+endif()

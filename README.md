@@ -82,6 +82,8 @@ or modify `mini::Scene` objects - is to look at the various cmdline tools in the
 folder; probably starting with the `miniInfo` tool that collects and prints some basic
 info on a mini scene file.
 
+MiniScene can also be used from Python; see [Python Version](#python-version).
+
 # Various miniScene use Cases 
 
 MiniScene is primarily a library for easly loading `.mini`-formatted
@@ -138,6 +140,75 @@ textures etc, you need to clone with submodules (see previous
 subsection); then in the cmake dialog enable the
 `MINI_BUILD_ADVANCED_IMPORTERS` flag (or configure with `mkdir build;
 cd build; cmake .. -DMINI_BUILD_ADVANCED_IMPORTERS=ON`)
+
+
+# Python Version
+
+The `miniscene` Python package lets you load, inspect, modify, create, and
+save the same models from Python, using numpy arrays for all bulk data.
+
+## Installing
+
+From a clone of this repository (needs Python 3.9 or newer, and a C++17
+compiler):
+
+    pip install .
+
+Alternatively, without pip (needs CMake, numpy, and the Python
+development headers):
+
+    cmake -S . -B build -DMINI_BUILD_PYTHON=ON
+    cmake --build build
+    export PYTHONPATH=$PWD/build/python
+
+pybind11 comes with this repository (in `3rdParty/`), so does not need to
+be installed.
+
+## Using it
+
+``` python
+import numpy as np
+import miniscene
+
+scene = miniscene.load("model.mini")      # or load_obj("model.obj")
+for inst in scene.instances:              # entries can be None
+    for mesh in inst.object.meshes:
+        world = mesh.vertices @ inst.xfm[:3, :3].T + inst.xfm[:3, 3]
+        print(mesh.indices.shape, world.min(axis=0), mesh.material)
+
+# all *unique* objects, meshes, materials, textures; instances as arrays
+unique = miniscene.SerializedScene(scene)
+unique.instance_xfms, unique.instance_object_ids
+
+# creating and saving
+mesh = miniscene.Mesh(vertices=[[0, 0, 0], [1, 0, 0], [0, 1, 0]],
+                      indices=[[0, 1, 2]],
+                      material=miniscene.DisneyMaterial(base_color=(1, 0, 0)))
+xfm = np.eye(4)
+xfm[:3, 3] = 1, 2, 3
+scene.instances.append(miniscene.Instance(miniscene.Object([mesh]), xfm))
+scene.save("out.mini")
+```
+
+## Good to know
+
+Names are those of the C++ API, in snake_case. Also:
+
+- `vertices`, `normals`, `texcoords`, `indices`, and a texture's `pixels`
+  are numpy arrays that directly view miniScene's memory: no copies, and
+  writing to them modifies the scene. Assigning an array copies it in;
+  views obtained before that stay valid, but still show the old data.
+- transforms are 4x4 matrices `M` for column vectors (`M @ p`), as used
+  by scipy, trimesh, etc.
+- colors, transforms, and bounds are *read-only* copies; to change them
+  assign a new value, as in `material.base_color = (1, 0, 0)`.
+- `QuadLight` and `DirLight` are immutable; to change a light replace it,
+  as in `scene.dir_lights[0] = DirLight(direction, radiance)`.
+
+Use `help(miniscene)` for the full API. To run the tests:
+
+    pip install pytest
+    pytest
 
 
 # Importing Scenes - Examples

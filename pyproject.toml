@@ -1,0 +1,41 @@
+[build-system]
+requires = ["scikit-build-core>=0.11"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "miniscene"
+version = "0.0.1"
+description = "Python bindings for miniScene, a mini scene graph with binary reader/writer"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["3rdParty/pybind11/LICENSE"]
+authors = [{ name = "Ingo Wald" }]
+requires-python = ">=3.9"
+dependencies = ["numpy"]
+classifiers = [
+  "Programming Language :: C++",
+  "Programming Language :: Python :: 3",
+  "Topic :: Multimedia :: Graphics :: 3D Rendering",
+]
+
+[project.urls]
+Repository = "https://github.com/ingowald/miniScene"
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[tool.scikit-build]
+wheel.packages = ["python/miniscene"]
+build.targets = ["miniScene_python"]
+install.components = ["python"]
+sdist.exclude = ["**/__pycache__", ".github"]
+cmake.define.MINI_BUILD_PYTHON = true
+
+[tool.pytest.ini_options]
+testpaths = ["python/tests"]
+
+# builds the binary wheels for PyPI; see .github/workflows/Python.yml
+[tool.cibuildwheel]
+skip = ["*-musllinux*", "*-win32", "*-manylinux_i686", "cp3*t-*"]
+test-requires = ["pytest"]
+test-command = "pytest {project}/python/tests"
