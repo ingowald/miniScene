@@ -1,18 +1,10 @@
 # Builds and tests the python package (sdist, and binary wheels). The
 # results are artifacts of the workflow run, and can be uploaded to PyPI
-# with `twine upload`
+# with `twine upload`. Intentionally only runs when manually triggered:
+#   gh workflow run Python.yml --ref <branch>
 name: Python
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - "python/**"
-      - "miniScene/**"
-      - "importers/**"
-      - "3rdParty/**"
-      - "pyproject.toml"
-      - "CMakeLists.txt"
-      - ".github/workflows/Python.yml"
 permissions:
   contents: read
 jobs:
