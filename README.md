@@ -149,13 +149,20 @@ save the same models from Python, using numpy arrays for all bulk data.
 
 ## Installing
 
-From a clone of this repository (needs Python 3.9 or newer, and a C++17
-compiler):
+With Python 3.9 or newer:
+
+    pip install miniscene
+
+This comes pre-built for Linux (x86_64), Windows (64-bit), and macOS
+(Apple Silicon); on other platforms pip will compile it, which needs a
+C++17 compiler.
+
+To instead install the latest version from a clone of this repository
+(also needs a C++17 compiler):
 
     pip install .
 
-Alternatively, without pip (needs CMake, numpy, and the Python
-development headers):
+Or, without pip (needs CMake, numpy, and the Python development headers):
 
     cmake -S . -B build -DMINI_BUILD_PYTHON=ON
     cmake --build build
