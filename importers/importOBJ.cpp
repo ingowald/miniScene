@@ -197,8 +197,13 @@ namespace mini {
     }
     return scene;
 #endif
+#ifdef _WIN32
+    const char *const pathSeparators = "/\\";
+#else
+    const char *const pathSeparators = "/";
+#endif
     const std::string modelDir
-      = objFile.substr(0,objFile.rfind('/')+1);
+      = objFile.substr(0,objFile.find_last_of(pathSeparators)+1);
     
     tinyobj::attrib_t attributes;
     std::vector<tinyobj::shape_t> shapes;
