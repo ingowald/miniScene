@@ -4,7 +4,7 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "miniscene"
-version = "1.0.0"
+version = "1.0.1"
 description = "Python bindings for miniScene, a mini scene graph with binary reader/writer"
 readme = "README.md"
 license = "Apache-2.0"
